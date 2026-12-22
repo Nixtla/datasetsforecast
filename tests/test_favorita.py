@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import pytest
 from pandas._libs.tslibs.np_datetime import OutOfBoundsDatetime
@@ -50,3 +51,63 @@ def test_one_hot_encoding_labels_match_values(values):
     assert encoded['item'].tolist() == [1, 2, 3]
     assert encoded['family_[a]'].tolist() == [0.0, 1.0, 0.0]
     assert encoded['family_[b]'].tolist() == [1.0, 0.0, 1.0]
+
+
+@pytest.mark.parametrize('date_dtype', ['datetime64[ns]', 'datetime64[us]'])
+def test_temporal_balance_preserves_dates_across_resolutions(date_dtype):
+    filter_items = np.array([101, 102], dtype=np.int32)
+    filter_stores = [0, 1]
+    expected_dates = pd.date_range('2017-01-01', '2017-01-03', freq='D')
+    filter_dates = list(expected_dates.values.astype('datetime64[ns]'))
+
+    temporal = pd.DataFrame({
+        'date': pd.Series(pd.to_datetime(['2017-01-01', '2017-01-02', '2017-01-03']), dtype=date_dtype),
+        'item_nbr': np.array([101, 101, 102], dtype=np.int32),
+        'store_nbr': [0, 0, 1],
+        'unit_sales': [5.0, 10.0, 7.0],
+        'onpromotion': [1.0, 0.0, 1.0],
+    })
+    item_store_df = pd.DataFrame({
+        'item_nbr': np.array([101, 101, 102, 102], dtype=np.int32),
+        'store_nbr': [0, 1, 0, 1],
+        'unique_id': [0, 1, 2, 3],
+        'is_original': [1.0, 0.0, 0.0, 1.0],
+    })
+
+    temporal_bottom = FavoritaData._get_temporal_bottom(
+        temporal=temporal, item_store_df=item_store_df, filter_dates=filter_dates
+    )
+    assert temporal_bottom['ds'].dtype == np.dtype(date_dtype)
+    assert temporal_bottom['ds'].min() == pd.Timestamp('2017-01-01')
+    assert temporal_bottom['ds'].max() == pd.Timestamp('2017-01-03')
+    assert temporal_bottom['y'].sum() == pytest.approx(22.0)
+
+    oil = pd.DataFrame({
+        'date': pd.Series(expected_dates, dtype=date_dtype),
+        'dcoilwtico': [50.0, 51.0, 52.0],
+    })
+    holidays = pd.DataFrame({
+        'date': pd.Series(pd.to_datetime(['2017-01-01']), dtype=date_dtype),
+        'type': ['Holiday'],
+        'locale': ['National'],
+        'description': ['New Year'],
+        'transferred': [False],
+    })
+    transactions = pd.DataFrame({
+        'date': pd.Series(pd.to_datetime(['2017-01-01', '2017-01-02']), dtype=date_dtype),
+        'store_nbr': [0, 1],
+        'transactions': [100.0, 200.0],
+    })
+
+    temporal_agg = FavoritaData._get_temporal_agg(
+        filter_items=filter_items,
+        filter_stores=filter_stores,
+        filter_dates=filter_dates,
+        oil=oil,
+        holidays=holidays,
+        transactions=transactions,
+        temporal_bottom=temporal_bottom,
+    )
+    assert temporal_agg['y'].sum() == pytest.approx(22.0)
+    assert temporal_agg['transactions_store_[0]'].tolist() == [True, True, True, True, True, True]
+    assert temporal_agg['transactions_store_[1]'].tolist() == [False, True, True, False, True, True]

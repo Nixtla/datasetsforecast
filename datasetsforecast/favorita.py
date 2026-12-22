@@ -585,7 +585,7 @@ class FavoritaData:
             unique_ids = item_store_df['unique_id'].values
             balanced_prod = numpy_balance(unique_ids, filter_dates)
             balanced_df   = pd.DataFrame(balanced_prod, columns=['unique_id', 'date'])
-            balanced_df['date'] = balanced_df['date'].astype(temporal['date'].dtype)
+            balanced_df['date'] = balanced_df['date'].astype(pd.Index(filter_dates).dtype).astype(temporal['date'].dtype)
 
             zfill_cols  = ['unit_sales'] #, 'open'] # OPEN VARIABLE FROM TFT-Google IS BAAAD
             ffill_cols  = ['onpromotion']
@@ -687,7 +687,7 @@ class FavoritaData:
             #-------------------- with CodeTimer('3. Holidays'): --------------------#
             # Calendar Variables
             calendar = pd.DataFrame({'date': filter_dates})
-            calendar['day_of_week']  = calendar['date'].dt.dayofweek
+            calendar['day_of_week']  = calendar['date'].dt.day_of_week
             calendar['day_of_month'] = calendar['date'].dt.day
             calendar['month']        = calendar['date'].dt.month
 
@@ -739,7 +739,7 @@ class FavoritaData:
             # Fast numpy balance
             balanced_prod = numpy_balance(filter_stores, filter_dates)
             balanced_df   = pd.DataFrame(balanced_prod, columns=['store_nbr', 'date'])
-            balanced_df['date'] = balanced_df['date'].astype(transactions['date'].dtype)
+            balanced_df['date'] = balanced_df['date'].astype(pd.Index(filter_dates).dtype).astype(transactions['date'].dtype)
 
             # 'Transactions Merge'
             # Merge with balanced data
