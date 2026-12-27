@@ -231,6 +231,10 @@ class LongHorizon:
             cached = load_cache(cache_dir, ['Y_df', 'X_df', 'S_df'])
             if cached is not None:
                 frames, _ = cached
+                # Older caches store dates as strings in both frames.
+                for frame in (frames['Y_df'], frames['X_df']):
+                    if frame is not None and not pd.api.types.is_datetime64_any_dtype(frame['ds']):
+                        frame['ds'] = pd.to_datetime(frame['ds'])
                 return frames['Y_df'], frames['X_df'], frames['S_df']
 
         LongHorizon.download(directory)
@@ -238,10 +242,10 @@ class LongHorizon:
 
         kind = 'M' if group not in ['ETTh1', 'ETTh2'] else 'S'
         name = LongHorizonInfo[group].name
-        y_df = pd.read_csv(f'{path}/{name}/{kind}/df_y.csv')
+        y_df = pd.read_csv(f'{path}/{name}/{kind}/df_y.csv', parse_dates=['ds'])
         y_df = y_df.sort_values(['unique_id', 'ds'], ignore_index=True)
         y_df = y_df[['unique_id', 'ds', 'y']]
-        X_df = pd.read_csv(f'{path}/{name}/{kind}/df_x.csv')
+        X_df = pd.read_csv(f'{path}/{name}/{kind}/df_x.csv', parse_dates=['ds'])
         X_df = y_df.drop('y', axis=1).merge(X_df, how='left', on=['ds'])
 
         S_df = None
